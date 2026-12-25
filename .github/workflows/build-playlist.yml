@@ -1,0 +1,41 @@
+name: Build combined AZ-TR-RU IPTV playlist
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-playlist.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */12 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download country playlists and combine
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          curl -fL --retry 3 "https://iptv-org.github.io/iptv/countries/az.m3u" -o build/az.m3u
+          curl -fL --retry 3 "https://iptv-org.github.io/iptv/countries/tr.m3u" -o build/tr.m3u
+          curl -fL --retry 3 "https://iptv-org.github.io/iptv/countries/ru.m3u" -o build/ru.m3u
+          {
+            echo "#EXTM3U"
+            for f in build/az.m3u build/tr.m3u build/ru.m3u; do
+              sed '1{/^#EXTM3U/d;}' "$f"
+            done
+          } > AZ_TR_RU_COMBINED.m3u
+          echo "Channels: $(grep -c '^#EXTINF' AZ_TR_RU_COMBINED.m3u)"
+      - name: Commit updated playlist
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add AZ_TR_RU_COMBINED.m3u
+          if ! git diff --cached --quiet; then
+            git commit -m "Update combined AZ-TR-RU playlist"
+            git push
+          fi
